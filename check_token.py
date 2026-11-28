@@ -9,3 +9,9 @@ for p in get("me/accounts?fields=id,name,instagram_business_account")["data"]:
     print("페이지:", p["name"], p["id"], "| 인스타:", p.get("instagram_business_account"))
 ig = os.environ.get("IG_USER_ID")
 if ig: print("인스타 계정:", get(f"{ig}?fields=username,media_count"))
+if ig:
+    print("인스타 계정 상세:", get(f"{ig}?fields=username,name,media_count,followers_count"))
+    for m in get(f"{ig}/media?fields=id,permalink,timestamp,media_type,caption&limit=5").get("data", []):
+        print("게시물:", m.get("timestamp"), m.get("permalink"), (m.get("caption") or "")[:30])
+    try: print("17889144948505225:", get("17889144948505225?fields=id,permalink,timestamp,username"))
+    except Exception as e: print("게시물 조회 실패:", e)
