@@ -19,9 +19,11 @@ def wrap(draw, text, font, maxw):
         else: cur += ch
     out.append(cur); return out
 
-def render(d, path):
+def render(d, path, upto=None, size=(1080, 1080)):
+    """upto=k 이면 앞의 k줄만 그림(영상용). size가 세로형이면 카드를 가운데에 둠."""
     word, lines = d["word"], d["lines"]
     img = Image.new("RGB", (W, H), NAVY); dr = ImageDraw.Draw(img)
+    upto = len(lines) if upto is None else upto
     # 상단: 오늘의 단어
     if d.get("topic"): dr.text((W-80, 150), "#" + d["topic"].replace(" ", ""), font=F("Medium", 30), fill="#9AA6C8", anchor="ra")
     dr.text((80, 95), word, font=F("Black", 120), fill=WHITE)
@@ -32,6 +34,7 @@ def render(d, path):
     fs = 50 if n <= 3 else 44
     body = F("ExtraBold", fs)
     for i, (syl, line) in enumerate(zip(word, lines)):
+        if i >= upto: break
         cy = area_top + step * i + step / 2
         r = 58 if n <= 3 else 50
         dr.ellipse((80, cy-r, 80+2*r, cy+r), fill=DOT[i % len(DOT)])
@@ -53,6 +56,8 @@ def render(d, path):
     dr.text((80, 1000), "삼행시마스터", font=F("Bold", 30), fill="#9AA6C8")
     nx = 80 + dr.textlength("삼행시마스터 ", font=F("Bold", 30))
     dr.text((nx, 1001), "@happydailoon", font=F("Medium", 28), fill="#6F7BA0")
+    if size != (W, H):
+        full = Image.new("RGB", size, NAVY); full.paste(img, ((size[0]-W)//2, (size[1]-H)//2)); img = full
     img.save(path)
 
 if __name__ == "__main__":

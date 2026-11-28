@@ -7,6 +7,7 @@
 import os, re, json, time, datetime, subprocess, urllib.request, urllib.parse, urllib.error
 import xml.etree.ElementTree as ET
 from render_card import render
+from make_video import make as make_video
 
 GRAPH = "https://graph.facebook.com/v21.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -86,20 +87,23 @@ JSON으로만 답해: {{"word":"...","topic":"원래 검색어","lines":["..."],
             return p
     raise RuntimeError("삼행시 생성 실패")
 
-def git_push(path, msg):
-    subprocess.run(["git", "add", path, HIST], check=True)
+def git_push(paths, msg):
+    subprocess.run(["git", "add", *paths, HIST], check=True)
     subprocess.run(["git", "-c", "user.name=samhaengsi-bot", "-c", "user.email=bot@users.noreply.github.com",
                     "commit", "-m", msg], check=True)
     subprocess.run(["git", "push"], check=True)
     return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 
-def publish(image_url, caption):
+def publish(media_url, caption, reel=False):
     tok, ig = os.environ["IG_TOKEN"], os.environ["IG_USER_ID"]
-    c = json.loads(http(f"{GRAPH}/{ig}/media", {"image_url": image_url, "caption": caption, "access_token": tok}))
-    cid = c["id"]
-    for _ in range(20):
-        s = json.loads(http(f"{GRAPH}/{cid}?fields=status_code&access_token={tok}"))
+    params = {"caption": caption, "access_token": tok}
+    if reel: params.update(media_type="REELS", video_url=media_url, share_to_feed="true")
+    else: params["image_url"] = media_url
+    cid = json.loads(http(f"{GRAPH}/{ig}/media", params))["id"]
+    for _ in range(60):   # 영상은 처리에 시간이 걸림(최대 5분 대기)
+        s = json.loads(http(f"{GRAPH}/{cid}?fields=status_code,status&access_token={tok}"))
         if s.get("status_code") == "FINISHED": break
+        if s.get("status_code") == "ERROR": raise RuntimeError(f"인스타 처리 실패: {s}")
         time.sleep(5)
     return json.loads(http(f"{GRAPH}/{ig}/media_publish", {"creation_id": cid, "access_token": tok}))
 
@@ -110,13 +114,17 @@ def caption(poem):
 def main():
     hist = history(); used = [h["word"] for h in hist]
     poem = write_poem(trends()[:15], used)
+    reel = os.environ.get("MEDIA", "image") == "reel"
     stamp = datetime.datetime.utcnow().strftime("%Y%m%d-%H%M")
     rel = f"posts/{stamp}.png"; render(poem, os.path.join(HERE, rel))
+    files = [rel]
+    if reel:
+        vrel = f"posts/{stamp}.mp4"; make_video(poem, os.path.join(HERE, vrel)); files.append(vrel)
     print(json.dumps(poem, ensure_ascii=False, indent=1))
     hist.append({"time": stamp, **poem}); json.dump(hist, open(HIST, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    sha = git_push(rel, f"post {poem['word']}")
-    url = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/{rel}"
-    if os.environ.get("DRY_RUN") == "1": print("DRY_RUN, image:", url); return
-    print("게시 완료:", publish(url, caption(poem)))
+    sha = git_push(files, f"post {poem['word']}")
+    url = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/{files[-1]}"
+    if os.environ.get("DRY_RUN") == "1": print("DRY_RUN, 파일:", url); return
+    print("게시 완료:", publish(url, caption(poem), reel=reel))
 
 if __name__ == "__main__": main()

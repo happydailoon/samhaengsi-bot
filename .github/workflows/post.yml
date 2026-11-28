@@ -7,6 +7,9 @@ on:
       dry_run:
         description: "1이면 카드만 만들고 인스타에는 안 올림"
         default: "1"
+      media:
+        description: "image(사진) 또는 reel(영상)"
+        default: "image"
 permissions:
   contents: write
 concurrency: post
@@ -21,9 +24,11 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install pillow==11.0.0
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: python -u bot.py
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: "17841434791851995"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          MEDIA: ${{ github.event.inputs.media || 'image' }}
