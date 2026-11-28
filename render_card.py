@@ -25,7 +25,6 @@ def render(d, path, upto=None, size=(1080, 1080)):
     img = Image.new("RGB", (W, H), NAVY); dr = ImageDraw.Draw(img)
     upto = len(lines) if upto is None else upto
     # 상단: 오늘의 단어
-    if d.get("topic"): dr.text((W-80, 150), "#" + d["topic"].replace(" ", ""), font=F("Medium", 30), fill="#9AA6C8", anchor="ra")
     dr.text((80, 95), word, font=F("Black", 120), fill=WHITE)
     dr.rounded_rectangle((80, 265, 200, 275), 5, fill=ORANGE)
     # 본문: 줄마다 동그라미 + 글
