@@ -1,0 +1,89 @@
+"""삼행시마스터 자동 게시 봇.
+1) 구글 트렌드(한국)에서 인기 검색어를 가져와 삼행시에 맞는 단어를 고른다
+2) Gemini(무료)로 삼행시를 쓴다
+3) 카드 이미지를 만들어 저장소에 올린다(raw.githubusercontent 주소 = 공개 URL)
+4) 인스타그램 Graph API로 게시한다
+환경변수: IG_TOKEN, IG_USER_ID, GEMINI_API_KEY, GITHUB_REPOSITORY, (DRY_RUN=1이면 게시 안 함)"""
+import os, re, json, time, datetime, subprocess, urllib.request, urllib.parse
+import xml.etree.ElementTree as ET
+from render_card import render
+
+GRAPH = "https://graph.facebook.com/v21.0"
+HERE = os.path.dirname(os.path.abspath(__file__))
+HIST = os.path.join(HERE, "posts", "history.json")
+
+def http(url, data=None, method=None):
+    if data is not None: data = urllib.parse.urlencode(data).encode()
+    req = urllib.request.Request(url, data=data, method=method, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=60) as r: return r.read()
+
+def trends():
+    xml = http("https://trends.google.com/trending/rss?geo=KR")
+    root = ET.fromstring(xml); ns = {"ht": "https://trends.google.com/trending/rss"}
+    out = []
+    for it in root.iter("item"):
+        t = it.findtext("title", "").strip()
+        news = [n.findtext("ht:news_item_title", "", ns) for n in it.findall("ht:news_item", ns)]
+        out.append({"keyword": t, "news": [n for n in news if n][:3]})
+    return out
+
+def history():
+    try: return json.load(open(HIST, encoding="utf-8"))
+    except Exception: return []
+
+def gemini(prompt):
+    key = os.environ["GEMINI_API_KEY"]
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}"
+    body = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
+                       "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0}}).encode()
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as r: res = json.load(r)
+    return json.loads(res["candidates"][0]["content"]["parts"][0]["text"])
+
+def write_poem(cands, used):
+    prompt = f"""너는 인스타그램 계정 '삼행시마스터'의 작가야. 아래는 지금 한국에서 뜨는 검색어와 관련 뉴스 제목이야.
+{json.dumps(cands, ensure_ascii=False)}
+이미 쓴 단어(피해서): {used[-50:]}
+규칙:
+- 삼행시에 어울리는 단어 하나를 골라. 한글 2~4글자(띄어쓰기 없음). 검색어 그대로가 길면 핵심 한글 단어로 줄여도 돼.
+- 사고·사망·범죄·재난·정치적 논쟁·특정인 비방이 얽힌 주제는 고르지 마. 밝고 재치있게, 누구도 상처받지 않게.
+- 각 줄은 단어의 해당 글자로 시작하고 22자 이내. 마지막 줄에 반전이나 웃음 포인트.
+- 캡션: 1~2문장 + 해시태그 5개 정도(#삼행시 #삼행시마스터 포함).
+JSON으로만 답해: {{"word":"...","topic":"원래 검색어","lines":["..."],"caption":"..."}}"""
+    for _ in range(3):
+        p = gemini(prompt); w = p.get("word", "")
+        if re.fullmatch(r"[가-힣]{2,4}", w) and len(p.get("lines", [])) == len(w) \
+           and all(l.startswith(c) for c, l in zip(w, p["lines"])) and w not in used:
+            return p
+    raise RuntimeError("삼행시 생성 실패")
+
+def git_push(path, msg):
+    subprocess.run(["git", "add", path, HIST], check=True)
+    subprocess.run(["git", "-c", "user.name=samhaengsi-bot", "-c", "user.email=bot@users.noreply.github.com",
+                    "commit", "-m", msg], check=True)
+    subprocess.run(["git", "push"], check=True)
+    return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+def publish(image_url, caption):
+    tok, ig = os.environ["IG_TOKEN"], os.environ["IG_USER_ID"]
+    c = json.loads(http(f"{GRAPH}/{ig}/media", {"image_url": image_url, "caption": caption, "access_token": tok}))
+    cid = c["id"]
+    for _ in range(20):
+        s = json.loads(http(f"{GRAPH}/{cid}?fields=status_code&access_token={tok}"))
+        if s.get("status_code") == "FINISHED": break
+        time.sleep(5)
+    return json.loads(http(f"{GRAPH}/{ig}/media_publish", {"creation_id": cid, "access_token": tok}))
+
+def main():
+    hist = history(); used = [h["word"] for h in hist]
+    poem = write_poem(trends()[:15], used)
+    stamp = datetime.datetime.utcnow().strftime("%Y%m%d-%H%M")
+    rel = f"posts/{stamp}.png"; render(poem, os.path.join(HERE, rel))
+    print(json.dumps(poem, ensure_ascii=False, indent=1))
+    hist.append({"time": stamp, **poem}); json.dump(hist, open(HIST, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    sha = git_push(rel, f"post {poem['word']}")
+    url = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{sha}/{rel}"
+    if os.environ.get("DRY_RUN") == "1": print("DRY_RUN, image:", url); return
+    print("게시 완료:", publish(url, poem["caption"]))
+
+if __name__ == "__main__": main()

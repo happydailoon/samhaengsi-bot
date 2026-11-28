@@ -1,0 +1,26 @@
+name: 삼행시 게시
+on:
+  # schedule:
+  #   - cron: "0 * * * *"   # 주기가 정해지면 켭니다
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1이면 카드만 만들고 인스타에는 안 올림"
+        default: "1"
+permissions:
+  contents: write
+concurrency: post
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pillow==11.0.0
+      - run: python bot.py
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: "17841434791851995"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
