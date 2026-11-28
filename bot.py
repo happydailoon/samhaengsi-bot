@@ -105,7 +105,7 @@ def publish(image_url, caption):
 
 def caption(poem):
     text = re.sub(r"\s*#\S+", "", poem.get("caption", "")).strip()
-    return f"{text}\n\n#삼행시 #{poem['word']}"
+    return f"{text}\n\n#삼행시 #{poem['word']} #happydailoon #삼행시마스터"
 
 def main():
     hist = history(); used = [h["word"] for h in hist]
