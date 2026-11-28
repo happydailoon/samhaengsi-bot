@@ -51,8 +51,10 @@ def render(d, path):
             y += lh
     # 하단
     dr.line((80, 975, W-80, 975), fill="#34406A", width=2)
-    dr.text((80, 1000), "@삼행시마스터", font=F("Bold", 30), fill="#9AA6C8")
-    dr.text((W-80, 1000), "매시간 새로운 삼행시", font=F("Medium", 28), fill="#6F7BA0", anchor="ra")
+    dr.text((80, 1000), "삼행시마스터", font=F("Bold", 30), fill="#9AA6C8")
+    nx = 80 + dr.textlength("삼행시마스터 ", font=F("Bold", 30))
+    dr.text((nx, 1001), "@happydailoon", font=F("Medium", 28), fill="#6F7BA0")
+    dr.text((W-80, 1000), "선 넘을 듯 안 넘는 삼행시", font=F("Medium", 28), fill="#6F7BA0", anchor="ra")
     img.save(path)
 
 if __name__ == "__main__":
