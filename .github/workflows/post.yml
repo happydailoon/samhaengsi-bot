@@ -1,7 +1,7 @@
 name: 삼행시 게시
 on:
-  # schedule:
-  #   - cron: "7 * * * *"   # 매시간 (테스트 게시 후 켭니다)
+  schedule:
+    - cron: "7 * * * *"   # 매시간 (7분 + 0~20분 랜덤)
   workflow_dispatch:
     inputs:
       dry_run:
