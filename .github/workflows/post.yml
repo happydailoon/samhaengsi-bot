@@ -9,7 +9,7 @@ on:
         default: "1"
       media:
         description: "image(사진) 또는 reel(영상)"
-        default: "image"
+        default: "reel"
 permissions:
   contents: write
 concurrency: post
@@ -31,4 +31,4 @@ jobs:
           IG_USER_ID: "17841434791851995"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
-          MEDIA: ${{ github.event.inputs.media || 'image' }}
+          MEDIA: ${{ github.event.inputs.media || 'reel' }}

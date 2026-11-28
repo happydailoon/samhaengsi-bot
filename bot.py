@@ -114,7 +114,7 @@ def caption(poem):
 def main():
     hist = history(); used = [h["word"] for h in hist]
     poem = write_poem(trends()[:15], used)
-    reel = os.environ.get("MEDIA", "image") == "reel"
+    reel = os.environ.get("MEDIA", "reel") == "reel"
     stamp = datetime.datetime.utcnow().strftime("%Y%m%d-%H%M")
     rel = f"posts/{stamp}.png"; render(poem, os.path.join(HERE, rel))
     files = [rel]
