@@ -31,33 +31,41 @@ def history():
     try: return json.load(open(HIST, encoding="utf-8"))
     except Exception: return []
 
-_MODEL = None
-def gemini_model(key):
-    """사용 가능한 최신 flash 모델을 자동으로 고름(모델 이름이 바뀌어도 안 깨지게)."""
-    global _MODEL
-    if _MODEL: return _MODEL
+_MODELS = None
+def gemini_models(key):
+    """사용 가능한 flash 모델 목록(최신 순). 모델 이름이 바뀌어도 안 깨지게."""
+    global _MODELS
+    if _MODELS: return _MODELS
     req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
                                  headers={"x-goog-api-key": key})
     models = json.load(urllib.request.urlopen(req, timeout=30)).get("models", [])
     names = [m["name"] for m in models if "generateContent" in m.get("supportedGenerationMethods", [])]
-    good = [n for n in names if "flash" in n and not re.search(r"lite|image|tts|audio|live|preview|exp|thinking", n)]
-    good = good or [n for n in names if "flash" in n] or names
     def ver(n):
         m = re.search(r"gemini-(\d+(?:\.\d+)?)", n); return float(m.group(1)) if m else 0
-    _MODEL = sorted(good, key=lambda n: (ver(n), "latest" in n))[-1]
-    print("Gemini 모델:", _MODEL); return _MODEL
+    bad = r"image|tts|audio|live|exp|thinking|embedding|robotics|computer"
+    flash = [n for n in names if "flash" in n and not re.search(bad, n)]
+    flash.sort(key=lambda n: (ver(n), "lite" not in n, "preview" not in n), reverse=True)
+    _MODELS = flash[:4] or names[:4]
+    print("Gemini 후보 모델:", _MODELS, flush=True); return _MODELS
 
 def gemini(prompt):
     key = os.environ["GEMINI_API_KEY"]
-    url = f"https://generativelanguage.googleapis.com/v1beta/{gemini_model(key)}:generateContent"
     body = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
                        "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0}}).encode()
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", "x-goog-api-key": key})
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r: res = json.load(r)
-    except urllib.error.HTTPError as e:
-        print("Gemini 오류:", e.code, e.read().decode()[:500]); raise
-    return json.loads(res["candidates"][0]["content"]["parts"][0]["text"])
+    last = None
+    for model in gemini_models(key):
+        req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/{model}:generateContent",
+                                     data=body, headers={"Content-Type": "application/json", "x-goog-api-key": key})
+        t = time.time()
+        try:
+            with urllib.request.urlopen(req, timeout=150) as r: res = json.load(r)
+            print(f"{model} 응답 {time.time()-t:.0f}초", flush=True)
+            return json.loads(res["candidates"][0]["content"]["parts"][0]["text"])
+        except urllib.error.HTTPError as e:
+            last = e; print(model, "오류:", e.code, e.read().decode()[:300], flush=True)
+        except Exception as e:
+            last = e; print(model, "실패:", repr(e)[:200], flush=True)
+    raise RuntimeError(f"Gemini 전부 실패: {last!r}")
 
 def write_poem(cands, used):
     prompt = f"""너는 인스타그램 계정 '삼행시마스터'의 작가야. 아래는 지금 한국에서 뜨는 검색어와 관련 뉴스 제목이야.
