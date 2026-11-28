@@ -1,7 +1,7 @@
 name: 삼행시 게시
 on:
   # schedule:
-  #   - cron: "0 * * * *"   # 주기가 정해지면 켭니다
+  #   - cron: "7 * * * *"   # 매시간 (테스트 게시 후 켭니다)
   workflow_dispatch:
     inputs:
       dry_run:
@@ -14,6 +14,9 @@ jobs:
   post:
     runs-on: ubuntu-latest
     steps:
+      - name: 매번 조금씩 다른 시간에 올리기
+        if: github.event_name == 'schedule'
+        run: sleep $((RANDOM % 1200))
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
