@@ -4,7 +4,7 @@
 3) 카드 이미지를 만들어 저장소에 올린다(raw.githubusercontent 주소 = 공개 URL)
 4) 인스타그램 Graph API로 게시한다
 환경변수: IG_TOKEN, IG_USER_ID, GEMINI_API_KEY, GITHUB_REPOSITORY, (DRY_RUN=1이면 게시 안 함)"""
-import os, re, json, time, datetime, subprocess, urllib.request, urllib.parse
+import os, re, json, time, datetime, subprocess, urllib.request, urllib.parse, urllib.error
 import xml.etree.ElementTree as ET
 from render_card import render
 
@@ -31,13 +31,32 @@ def history():
     try: return json.load(open(HIST, encoding="utf-8"))
     except Exception: return []
 
+_MODEL = None
+def gemini_model(key):
+    """사용 가능한 최신 flash 모델을 자동으로 고름(모델 이름이 바뀌어도 안 깨지게)."""
+    global _MODEL
+    if _MODEL: return _MODEL
+    req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+                                 headers={"x-goog-api-key": key})
+    models = json.load(urllib.request.urlopen(req, timeout=30)).get("models", [])
+    names = [m["name"] for m in models if "generateContent" in m.get("supportedGenerationMethods", [])]
+    good = [n for n in names if "flash" in n and not re.search(r"lite|image|tts|audio|live|preview|exp|thinking", n)]
+    good = good or [n for n in names if "flash" in n] or names
+    def ver(n):
+        m = re.search(r"gemini-(\d+(?:\.\d+)?)", n); return float(m.group(1)) if m else 0
+    _MODEL = sorted(good, key=lambda n: (ver(n), "latest" in n))[-1]
+    print("Gemini 모델:", _MODEL); return _MODEL
+
 def gemini(prompt):
     key = os.environ["GEMINI_API_KEY"]
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/{gemini_model(key)}:generateContent"
     body = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
                        "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0}}).encode()
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=90) as r: res = json.load(r)
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", "x-goog-api-key": key})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r: res = json.load(r)
+    except urllib.error.HTTPError as e:
+        print("Gemini 오류:", e.code, e.read().decode()[:500]); raise
     return json.loads(res["candidates"][0]["content"]["parts"][0]["text"])
 
 def write_poem(cands, used):
