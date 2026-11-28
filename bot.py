@@ -78,8 +78,7 @@ def write_poem(cands, used):
 - 사고·사망·범죄·재난·정치적 논쟁이 얽힌 주제는 고르지 마.
 - 수위: 암시와 말장난만. 성행위·신체 부위를 직접 묘사하거나 욕설·비속어 금지. 미성년자·학교 관련 금지. 실존 인물(연예인·정치인 등)을 야한 농담의 대상으로 삼지 마. 인스타그램 커뮤니티 가이드라인을 넘지 않게.
 - 각 줄은 단어의 해당 글자로 시작하고 22자 이내. 마지막 줄에 반전.
-- 캡션: 1~2문장, 해시태그는 쓰지 마(따로 붙임). 캡션도 같은 수위.
-JSON으로만 답해: {{"word":"...","topic":"원래 검색어","lines":["..."],"caption":"..."}}"""
+JSON으로만 답해: {{"word":"...","topic":"원래 검색어","lines":["..."]}}"""
     for _ in range(3):
         p = gemini(prompt); w = p.get("word", "")
         if re.fullmatch(r"[가-힣]{3}", w) and len(p.get("lines", [])) == len(w) \
@@ -108,8 +107,9 @@ def publish(media_url, caption, reel=False):
     return json.loads(http(f"{GRAPH}/{ig}/media_publish", {"creation_id": cid, "access_token": tok}))
 
 def caption(poem):
-    text = re.sub(r"\s*#\S+", "", poem.get("caption", "")).strip()
-    return f"{text}\n\n#삼행시 #{poem['word']} #happydailoon #삼행시마스터"
+    """캡션 = 삼행시 줄 그대로 + 해시태그 4개 (반전을 설명하는 문구 없음)."""
+    body = "\n".join(poem["lines"])
+    return f"{body}\n\n#삼행시 #{poem['word']} #happydailoon #삼행시마스터"
 
 def main():
     hist = history(); used = [h["word"] for h in hist]

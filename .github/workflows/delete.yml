@@ -1,0 +1,16 @@
+name: 게시물 삭제
+on:
+  workflow_dispatch:
+    inputs:
+      media_id:
+        description: "지울 게시물 ID"
+        required: true
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python delete_post.py
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          MEDIA_ID: ${{ github.event.inputs.media_id }}
